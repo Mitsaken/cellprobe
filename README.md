@@ -80,26 +80,50 @@ flowchart TB
 
 ---
 
+## Standalone HTML Dashboard Preview
+
+Offline, self-contained HTML report (`--out-html`, zero external CDNs, strict `Content-Security-Policy`) rendered directly from the bundled synthetic fixture [examples/sample_ios_quick.json](examples/sample_ios_quick.json):
+
+<p align="center">
+  <img src="assets/dashboard_preview.png" alt="CellProbe Standalone HTML Dashboard Preview (Synthetic Sample Data)" width="96%" />
+</p>
+
+---
+
 ## Installation
 
 ### 1. Offline Analysis & Android (Zero Python Dependencies)
+
+Install directly in one command (uses Python stdlib only, `dependencies = []`):
+
+```bash
+pip install --no-deps git+https://github.com/Mitsaken/cellprobe.git
+cellprobe --help
+```
+
+Or try ephemerally with `pipx` / `uv`:
+
+```bash
+pipx run --spec git+https://github.com/Mitsaken/cellprobe.git cellprobe analyze --help
+```
+
+Or clone and run locally from source:
 
 ```bash
 git clone https://github.com/Mitsaken/cellprobe.git
 cd cellprobe
 python scripts/cellprobe.py --help
-```
-
-Or install cleanly in editable mode (core has `dependencies = []`):
-
-```bash
+# Optional editable install:
 pip install --no-deps -e .
-cellprobe --help
 ```
 
 ### 2. Live iOS USB Scanning (Optional)
 
 ```bash
+# Install directly via pip with optional iOS USB transport:
+pip install "cellprobe[ios] @ git+https://github.com/Mitsaken/cellprobe.git"
+
+# Or from a cloned local repository:
 pip install -e ".[ios]"
 # Installs optional pymobiledevice3>=5.0.0,<12 (GPL-3.0-or-later) for USB transport only
 ```
@@ -110,7 +134,9 @@ For live Android scanning, ensure Android Platform Tools (`adb`) is available on
 
 ## Quick Start
 
-### Try Bundled Synthetic Fixtures Immediately
+> If running directly from a cloned checkout without `pip install`, replace `cellprobe` with `python scripts/cellprobe.py`.
+
+### Try Bundled Synthetic Fixtures Immediately (From Cloned Repo)
 
 ```bash
 python scripts/cellprobe.py analyze examples/sample_ios_quick.json --redact --format text
@@ -121,31 +147,31 @@ python scripts/cellprobe.py analyze examples/sample_android_dump.txt --format te
 
 ```bash
 # Full redacted audit producing CSP-hardened HTML + AI-ready Markdown brief + strict JSON
-python scripts/cellprobe.py analyze path/to/sysdiagnose.tar.gz --redact --out-html report.html --out-ai brief.md --out-json report.json
+cellprobe analyze path/to/sysdiagnose.tar.gz --redact --out-html report.html --out-ai brief.md --out-json report.json
 
 # Direct read-only SQLite analysis on CurrentPowerlog.PLSQL
-python scripts/cellprobe.py analyze path/to/CurrentPowerlog.PLSQL --format text --fail-on HIGH
+cellprobe analyze path/to/CurrentPowerlog.PLSQL --format text --fail-on HIGH
 
 # Capture Android dump locally (even Windows PowerShell UTF-16 redirection works) and inspect
 adb shell dumpsys battery > android_dump.txt
 adb shell dumpsys batterystats --charged >> android_dump.txt
-python scripts/cellprobe.py analyze android_dump.txt --format html --out-html android_report.html
+cellprobe analyze android_dump.txt --format html --out-html android_report.html
 ```
 
 ### Live USB Diagnostics
 
 ```bash
 # Auto-detect single connected iPhone (USB) or Android device (ADB)
-python scripts/cellprobe.py scan --redact
+cellprobe scan --redact
 
 # Live iOS USB hardware read + read-only pull (erase=False) of latest completed sysdiagnose
-python scripts/cellprobe.py ios --deep --redact --out-dir ./capture_ios --out-html iphone_report.html
+cellprobe ios --deep --redact --out-dir ./capture_ios --out-html iphone_report.html
 
 # Inspect iPhone 14 or older hardware rated by Apple at 500 nominal charge cycles
-python scripts/cellprobe.py ios --cycles-high 500 --redact
+cellprobe ios --cycles-high 500 --redact
 
 # Live Android ADB capture
-python scripts/cellprobe.py android --out-dir ./capture_android --out-html android_report.html
+cellprobe android --out-dir ./capture_android --out-html android_report.html
 ```
 
 > **Windows `usbmuxd` Error 183 Note:** On Windows 10/11, `pymobiledevice3` pairing can trigger `SavePairRecord` Error 183 when Apple Mobile Device Service already holds a pair record. CellProbe automatically reuses existing Lockdown records from `~/.pymobiledevice3` or `%ProgramData%\Apple\Lockdown` with `autopair=False` (falling back to `autopair=True` if a cached record is revoked).
@@ -169,7 +195,7 @@ CellProbe distinguishes between **system-reported Apple / Android flags** and **
 
 ## How CellProbe Compares
 
-| Dimension | **CellProbe v0.1.0** | **`pymobiledevice3`** | **`APOLLO`** | **`coconutBattery`** | **OS Battery Settings** |
+| Dimension | **CellProbe v0.1.1** | **`pymobiledevice3`** | **`APOLLO`** | **`coconutBattery`** | **OS Battery Settings** |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Primary Role** | Offline & live battery/Powerlog root-cause CLI & report generator | General iOS USB/RSD protocol toolkit | SQLite forensic timeline extractor | macOS desktop GUI battery monitor | Basic end-user indicator |
 | **OS Support** | **Windows, Linux, macOS** | Windows, Linux, macOS | Windows, Linux, macOS | **macOS only** | On-device only |
@@ -196,7 +222,7 @@ CellProbe distinguishes between **system-reported Apple / Android flags** and **
 | `--poor-signal-warn` | `35.0` | Finite float `(0..100]` — Cellular `<= 2 bars` share warning (`%`) |
 | `--max-wakes-per-hr` | `8.0` | Finite float `> 0` — Standby wakeup rate warning (`>= 1.0h` span required) |
 | `--fail-on` | `NONE` | Exit `1` if verdict `>=` `MEDIUM`, `HIGH`, or `CRITICAL` |
-| `--redact` | `False` | Scrubs `udid`, `battery_serial`, `device_name`, `serial`, `imei`, `iccid`, `meid` & home paths |
+| `--redact` | `False` | Scrubs `udid`, `battery_serial`, `device_name`, `serial`, `serial_number`, `ecid`, `imei`, `iccid`, `meid`, `wifi_mac`, `bluetooth_mac`, `android_serial` & home paths |
 
 All numeric CLI arguments reject `NaN`, `inf`, `-inf`, and non-positive or out-of-range inputs cleanly with exit code `2` and zero Python tracebacks.
 
@@ -228,14 +254,14 @@ All numeric CLI arguments reject `NaN`, `inf`, `-inf`, and non-positive or out-o
 
 - **Tar Bomb & NTFS Protection:** Lazy streaming extraction enforces `<= 150 MB` per file, `<= 400` extracted members, `<= 512 MB` cumulative extraction, rejects `..` traversals, symlinks, hardlinks, `._*` AppleDouble files, Windows illegal characters, and reserved device names (`CON`, `NUL`, `COM*`, `LPT*`), and maps `:` to `_` for Windows NTFS compatibility.
 - **CSP-Hardened Standalone HTML:** Reports escape all untrusted fields with `html.escape()` and embed a strict `Content-Security-Policy` (`default-src 'none'; style-src 'unsafe-inline'; img-src data:;`).
-- **Evidence Traceability:** File analyses record `source_sha256` alongside `generated_at` UTC timestamps. `--redact` recursively scrubs listed device identifiers (`udid`, `battery_serial`, `device_name`, `serial`, `imei`, `iccid`, `meid`) and local user home paths across report strings (app bundle IDs and location client names in activity tables are preserved unless excluded manually).
+- **Evidence Traceability:** File analyses record `source_sha256` alongside `generated_at` UTC timestamps. `--redact` recursively scrubs listed device identifiers (`udid`, `battery_serial`, `device_name`, `serial`, `serial_number`, `ecid`, `imei`, `iccid`, `meid`, `wifi_mac`, `bluetooth_mac`, `android_serial`) and local user home paths across report strings (app bundle IDs and location client names in activity tables are preserved unless excluded manually).
 - **Repository Hygiene:** `.gitignore` blocks `*.tar.gz`, `*.tgz`, `*.PLSQL`, `*.EPSQL`, `*.BGSQL`, `*.ips`, `*.synced`, `pulled/`, `extracted/`, and `*_report.*` to prevent accidental commits of personal logs.
 
 ---
 
 ## Testing & Verification
 
-Run the stdlib unit test suite (**11 tests** in `tests/test_cellprobe.py`):
+Run the stdlib unit test suite (**12 tests** in `tests/test_cellprobe.py`):
 
 ```bash
 python -B -m unittest discover -s tests -p "test*.py" -v
@@ -248,4 +274,4 @@ See [examples/walkthrough.md](examples/walkthrough.md) for captured terminal rep
 ## License & Third-Party Notices
 
 - **CellProbe Core:** Licensed under the [MIT License](LICENSE) (Copyright (c) 2026 Mitsaken / Conversionlogic).
-- **Optional Live iOS USB Transport:** `pymobiledevice3` (`>=5.0.0,<12`, installed only when opting into `pip install ".[ios]"`) is licensed under **GPL-3.0-or-later**. Combined binary distributions bundling `[ios]` dependencies must satisfy GPL-3.0-or-later terms.
+- **Optional Live iOS USB Transport:** `pymobiledevice3` (`>=5.0.0,<12`, installed only when opting into `[ios]` extra via `pip install "cellprobe[ios] @ ..."` or `pip install -e ".[ios]"`) is licensed under **GPL-3.0-or-later**. Combined binary distributions bundling `[ios]` dependencies must satisfy GPL-3.0-or-later terms.

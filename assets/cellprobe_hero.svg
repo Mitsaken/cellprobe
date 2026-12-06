@@ -17,7 +17,7 @@
   <!-- Header -->
   <text x="48" y="66" fill="#f8fafc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="34" font-weight="700">CellProbe</text>
   <rect x="242" y="40" width="84" height="30" rx="6" fill="#0f2942" stroke="#38bdf8" stroke-width="1"/>
-  <text x="284" y="60" text-anchor="middle" fill="#38bdf8" font-family="ui-monospace, monospace" font-size="14" font-weight="600">v0.1.0</text>
+  <text x="284" y="60" text-anchor="middle" fill="#38bdf8" font-family="ui-monospace, monospace" font-size="14" font-weight="600">v0.1.1</text>
   <text x="1152" y="60" text-anchor="end" fill="#64748b" font-family="ui-monospace, monospace" font-size="12" font-weight="600">ILLUSTRATIVE SAMPLE DATA · NOT A REAL DEVICE</text>
   <text x="48" y="96" fill="#94a3b8" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="16">Offline, Read-Only Mobile Battery &amp; Powerlog Forensics CLI (iOS &amp; Android)</text>
 

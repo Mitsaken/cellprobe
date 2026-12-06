@@ -274,6 +274,7 @@ class TestSeverityGatingAndRenderers(unittest.TestCase):
 
         page = render_html(ev)
         self.assertIn('http-equiv="Content-Security-Policy"', page)
+        self.assertIn("minmax(240px,1fr)", page)
         self.assertNotIn('<script>alert("xss")</script>', page)
         self.assertNotIn('<img src=x onerror="alert(1)">', page)
         self.assertIn("&lt;script&gt;", page)
@@ -292,6 +293,74 @@ class TestSeverityGatingAndRenderers(unittest.TestCase):
         for bad in ("../other", "00008030/../../etc", "short"):
             with self.assertRaises(CollectorError):
                 _validate_udid(bad)
+
+    def test_html_none_safety_empty_states_case_insensitive_paths_and_ai_trim(self) -> None:
+        minimal = evaluate_findings(
+            {
+                "platform": "android",
+                "device": {"product_type": None, "free_gb": 12.0, "storage_gb": None},
+                "hardware_battery": {
+                    "ios_health_percent": None,
+                    "cycle_count": None,
+                    "weighted_ra_mohm": None,
+                    "nominal_charge_capacity_mah": None,
+                    "design_capacity_mah": None,
+                },
+                "software_and_radio": {"wakes_24h": None, "cellular": {"poor_signal_pct": None}},
+                "battery_ui": {"week": {"apps": ["invalid-non-dict", {"name": "SampleApp", "energy_pct": None}]}},
+                "collection_notes": [r"Saved under c:\users\alice\Desktop\dump.txt"],
+            }
+        )
+        self.assertEqual(minimal["verdict"], "HEALTHY")
+        red = redact_report(minimal)
+        self.assertNotIn("alice", red["collection_notes"][0].lower())
+
+        html_doc = render_html(minimal)
+        self.assertNotIn("None%", html_doc)
+        self.assertNotIn("None m&#937;", html_doc)
+        self.assertNotIn("None / None", html_doc)
+        self.assertIn("No critical issues detected.", html_doc)
+        self.assertIn("N/A", html_doc)
+
+        # AI bundle compacts aggressively to remain < 12 KB
+        big_rep = evaluate_findings(
+            {
+                "platform": "ios",
+                "device": {},
+                "hardware_battery": {},
+                "battery_ui": {
+                    "suggestions": ["tip"] * 10,
+                    "day": {"apps": [{"name": f"App{i}", "payload": "x" * 900} for i in range(12)]},
+                    "week": {"apps": [{"name": f"WApp{i}", "payload": "y" * 900} for i in range(12)]},
+                },
+                "software_and_radio": {
+                    "root_nodes_24h": [{"name": f"R{i}", "payload": "z" * 400} for i in range(10)]
+                },
+            }
+        )
+        self.assertLess(len(render_ai_bundle(big_rep).encode("utf-8")), 12288)
+        self.assertIn("VERDICT", render_ai_bundle({"device": {}, "hardware_battery": {}}).upper())
+
+        # Cover thermal >=40C, storage <=1GB CRITICAL, Hey Siri voice_trigger, auto_lock, VPN bitdefender
+        full_sw = evaluate_findings(
+            {
+                "platform": "ios",
+                "device": {"free_gb": 1, "auto_lock_never": True},
+                "hardware_battery": {"max_temp_c": 40.5},
+                "battery_ui": {"week": {"apps": [{"bundle_id": "com.bitdefender.ios", "energy_pct": 5}]}},
+                "software_and_radio": {
+                    "wakes_24h": 240,
+                    "span_hours": 10.0,
+                    "wake_reasons_24h": [{"reason": "voice_trigger_dsp", "count": 25}],
+                    "hey_siri_enabled": True,
+                },
+            }
+        )
+        self.assertEqual(full_sw["verdict"], "CRITICAL")
+        titles = [f["title"] for f in full_sw["findings"]]
+        self.assertTrue(any("Storage Exhaustion" in t for t in titles))
+        self.assertTrue(any("Voice Trigger" in t for t in titles))
+        self.assertTrue(any("Local VPN" in t for t in titles))
 
 
 class TestAndroidParser(unittest.TestCase):
@@ -360,6 +429,15 @@ class TestCLIContract(unittest.TestCase):
             utf16_dump.write_text((EXAMPLES_DIR / "sample_android_dump.txt").read_text(encoding="utf-8"), encoding="utf-16")
             with contextlib.redirect_stdout(buf_out), contextlib.redirect_stderr(buf_err):
                 self.assertEqual(cli_main(["analyze", str(utf16_dump), "--format", "json"]), 0)
+            html_buf = io.StringIO()
+            with contextlib.redirect_stdout(html_buf), contextlib.redirect_stderr(buf_err):
+                self.assertEqual(cli_main(["analyze", str(utf16_dump), "--format", "html"]), 0)
+            self.assertNotIn("None%", html_buf.getvalue())
+            self.assertNotIn("None m&#937;", html_buf.getvalue())
+            ai_buf = io.StringIO()
+            with contextlib.redirect_stdout(ai_buf), contextlib.redirect_stderr(buf_err):
+                self.assertEqual(cli_main(["analyze", str(utf16_dump), "--format", "ai"]), 0)
+            self.assertIn("CellProbe AI Forensic Brief", ai_buf.getvalue())
 
             with contextlib.redirect_stdout(buf_out), contextlib.redirect_stderr(buf_err):
                 self.assertEqual(
@@ -405,6 +483,18 @@ class TestCLIContract(unittest.TestCase):
             check=False,
         )
         self.assertEqual(proc_help.returncode, 0)
+
+        from cellprobe_lib import __version__
+
+        proc_ver = subprocess.run(
+            [sys.executable, str(CLI_SCRIPT), "--version"],
+            shell=False,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc_ver.returncode, 0)
+        self.assertIn(__version__, proc_ver.stdout + proc_ver.stderr)
 
         for extra in (
             ["--non-existent-qa-flag-xyz"],

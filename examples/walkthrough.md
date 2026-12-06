@@ -124,7 +124,7 @@ python scripts/cellprobe.py analyze examples/sample_android_dump.txt --fail-on C
 python -m unittest discover -s tests -p "test*.py" -v
 ```
 
-Output (`Ran 11 tests ... OK`, exit code `0`):
+Output (`Ran 12 tests ... OK`, exit code `0`):
 
 ```text
 test_parses_sample_android_dump_compact_durations_and_units (test_cellprobe.TestAndroidParser.test_parses_sample_android_dump_compact_durations_and_units) ... ok
@@ -132,6 +132,7 @@ test_cli_exit_codes_output_files_utf16_and_validation (test_cellprobe.TestCLICon
 test_subprocess_help_and_no_traceback_on_bad_flags_or_nan (test_cellprobe.TestCLIContract.test_subprocess_help_and_no_traceback_on_bad_flags_or_nan) ... ok
 test_parses_legacy_schema_open_cpms_bui_bhealth_and_qident (test_cellprobe.TestDynamicPowerlogParsing.test_parses_legacy_schema_open_cpms_bui_bhealth_and_qident) ... ok
 test_high_cycles_checked_even_when_health_above_80 (test_cellprobe.TestSeverityGatingAndRenderers.test_high_cycles_checked_even_when_health_above_80) ... ok
+test_html_none_safety_empty_states_case_insensitive_paths_and_ai_trim (test_cellprobe.TestSeverityGatingAndRenderers.test_html_none_safety_empty_states_case_insensitive_paths_and_ai_trim) ... ok
 test_max_severity_never_masked_redaction_and_html_csp_xss (test_cellprobe.TestSeverityGatingAndRenderers.test_max_severity_never_masked_redaction_and_html_csp_xss) ... ok
 test_service_flag_triggers_even_when_health_is_missing (test_cellprobe.TestSeverityGatingAndRenderers.test_service_flag_triggers_even_when_health_is_missing) ... ok
 test_thresholds_reject_invalid_values (test_cellprobe.TestSeverityGatingAndRenderers.test_thresholds_reject_invalid_values) ... ok

@@ -1,0 +1,52 @@
+name: Publish to PyPI
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install packaging tools and run unit tests
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -B -m unittest discover -s tests -p "test*.py" -v
+      - name: Build sdist and wheel
+        run: python -m build
+      - name: Validate package metadata with twine check
+        run: python -m twine check dist/*
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cellprobe-dist
+          path: dist/
+
+  pypi-publish:
+    needs: build
+    # PYPI_PUBLISH_ENABLED must be a Repository Actions variable (Settings -> Secrets and variables -> Actions -> Variables)
+    if: github.event_name == 'workflow_dispatch' || vars.PYPI_PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/cellprobe
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: cellprobe-dist
+          path: dist/
+      - name: Publish distribution to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1

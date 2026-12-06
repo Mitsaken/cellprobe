@@ -18,7 +18,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-_USER_PATH_RE = re.compile(r"(?:[A-Za-z]:\\Users\\|/Users/|/home/)[^\s'\"\\/;:,]+")
+_USER_PATH_RE = re.compile(r"(?:[A-Za-z]:\\Users\\|/Users/|/home/)[^\s'\"\\/;:,]+", re.IGNORECASE)
 
 SEVERITY_ORDER = {"CRITICAL": 3, "HIGH": 2, "MEDIUM": 1, "INFO": 0, "HEALTHY": 0}
 
@@ -296,8 +296,8 @@ def evaluate_findings(report: dict[str, Any], thresholds: Thresholds | None = No
 
     # Active local VPN / ipsec security filtering overhead
     vpn_wakes = [n for n in (sw.get("network_wakes") or []) if str(n.get("interface", "")).startswith(("ipsec", "utun"))]
-    week_apps = (bui.get("week") or {}).get("apps") or []
-    vpn_apps = [a for a in week_apps if "bitdefender" in (a.get("bundle_id") or "").lower() and (a.get("energy_pct") or 0) >= 3]
+    week_apps = [a for a in ((bui.get("week") or {}).get("apps") or []) if isinstance(a, dict)]
+    vpn_apps = [a for a in week_apps if "bitdefender" in (a.get("bundle_id") or "").lower() and (_num(a.get("energy_pct"), 0.0) >= 3)]
     if vpn_wakes or vpn_apps:
         add(
             "MEDIUM",
@@ -442,7 +442,7 @@ def render_ai_bundle(evaluated: dict[str, Any]) -> str:
     header = (
         "# CellProbe AI Forensic Brief\n\n"
         "> Paste this compact diagnostic bundle into Claude, ChatGPT, or Gemini to get tailored remediation advice.\n\n"
-        f"**Verdict:** `{trimmed['verdict']}` (Hardware: `{trimmed['hardware_verdict']}`, Software/System: `{trimmed['software_storage_verdict']}`)\n\n"
+        f"**Verdict:** `{trimmed.get('verdict', 'UNKNOWN')}` (Hardware: `{trimmed.get('hardware_verdict', 'UNKNOWN')}`, Software/System: `{trimmed.get('software_storage_verdict', 'UNKNOWN')}`)\n\n"
     )
     payload = json.dumps(trimmed, indent=2, ensure_ascii=False, allow_nan=False)
     out = f"{header}```json\n{payload}\n```\n"
@@ -492,14 +492,40 @@ def render_html(evaluated: dict[str, Any]) -> str:
     for a in apps[:10]:
         pct_num = max(0.0, _num(a.get("energy_pct"), 0.0))
         w = max(4, min(100, int(pct_num * 100.0 / max_en)))
-        pct_disp = html.escape(str(a.get("energy_pct", 0)))
-        fg_disp = html.escape(str(a.get("fg_min", 0)))
-        bg_disp = html.escape(str(a.get("bg_min", 0)))
+        pct_val = a.get("energy_pct")
+        fg_val = a.get("fg_min")
+        bg_val = a.get("bg_min")
+        pct_disp = html.escape(str(pct_val if pct_val is not None else 0))
+        fg_disp = html.escape(str(fg_val if fg_val is not None else 0))
+        bg_disp = html.escape(str(bg_val if bg_val is not None else 0))
         apps_rows += (
             f'<tr><td>{html.escape(str(a.get("name", "unknown")))}</td>'
             f'<td><div class="bar-wrap"><div class="bar" style="width:{w}%"></div><span>{pct_disp}%</span></div></td>'
             f'<td>{fg_disp}m</td><td>{bg_disp}m</td></tr>'
         )
+
+    prod_name = dev.get("product_type") or "Device"
+    os_ver = dev.get("os_version") or ""
+    gen_ts = evaluated.get("generated_at") or ""
+    health_disp = html.escape(_na(hw.get("ios_health_percent"), "%"))
+    cycles_disp = html.escape(_na(hw.get("cycle_count")))
+    ra_val = hw.get("weighted_ra_mohm")
+    ra_disp = f"{html.escape(str(ra_val))} m&#937;" if ra_val is not None else "N/A"
+    ncc_v, des_v = hw.get("nominal_charge_capacity_mah"), hw.get("design_capacity_mah")
+    cap_disp = (
+        html.escape(f"{ncc_v if ncc_v is not None else '?'} / {des_v if des_v is not None else '?'} mAh")
+        if (ncc_v is not None or des_v is not None)
+        else "N/A"
+    )
+    free_v, tot_v = dev.get("free_gb"), dev.get("storage_gb")
+    if free_v is not None and tot_v is not None:
+        storage_disp = html.escape(f"{free_v} / {tot_v} GB")
+    elif free_v is not None:
+        storage_disp = html.escape(f"{free_v} GB")
+    else:
+        storage_disp = "N/A"
+    wakes_disp = html.escape(_na(sw.get("wakes_24h")))
+    poor_sig_disp = html.escape(_na((sw.get("cellular") or {}).get("poor_signal_pct"), "%"))
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -507,16 +533,16 @@ def render_html(evaluated: dict[str, Any]) -> str:
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:;">
-<title>CellProbe Report - {html.escape(str(dev.get("product_type", "Device")))}</title>
+<title>CellProbe Report - {html.escape(str(prod_name))}</title>
 <style>
   body{{font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#e2e8f0;margin:0;padding:24px;line-height:1.5}}
   .wrap{{max-width:960px;margin:0 auto}}
   .hdr{{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #334155;padding-bottom:16px;margin-bottom:24px;flex-wrap:wrap;gap:12px}}
   .pill{{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;color:#0f172a}}
-  .grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:24px}}
+  .grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:24px}}
   .kpi{{background:#1e293b;padding:16px;border-radius:10px;border:1px solid #334155}}
   .kpi .lbl{{font-size:12px;color:#94a3b8;text-transform:uppercase}}
-  .kpi .val{{font-size:24px;font-weight:700;margin-top:4px}}
+  .kpi .val{{font-size:21px;font-weight:700;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
   .card{{background:#1e293b;padding:14px 16px;border-radius:8px;margin-bottom:12px}}
   .action{{color:#38bdf8;font-size:14px;margin-bottom:0}}
   table{{width:100%;border-collapse:collapse;background:#1e293b;border-radius:10px;overflow:hidden}}
@@ -530,18 +556,18 @@ def render_html(evaluated: dict[str, Any]) -> str:
 <div class="wrap">
   <div class="hdr">
     <div>
-      <h1 style="margin:0;font-size:22px">CellProbe Diagnostics: {html.escape(str(dev.get("product_type", "Mobile Device")))}</h1>
-      <div style="color:#94a3b8;font-size:13px">{html.escape(str(dev.get("os_version", "")))} | Generated {html.escape(str(evaluated.get("generated_at", "")))}</div>
+      <h1 style="margin:0;font-size:22px">CellProbe Diagnostics: {html.escape(str(prod_name if dev.get("product_type") else "Mobile Device"))}</h1>
+      <div style="color:#94a3b8;font-size:13px">{html.escape(str(os_ver))} | Generated {html.escape(str(gen_ts))}</div>
     </div>
     <span class="pill" style="background:{badge_color};font-size:14px;padding:6px 16px">VERDICT: {html.escape(verdict)}</span>
   </div>
   <div class="grid">
-    <div class="kpi"><div class="lbl">OS Health</div><div class="val">{html.escape(str(hw.get("ios_health_percent", "N/A")))}%</div></div>
-    <div class="kpi"><div class="lbl">Cycle Count</div><div class="val">{html.escape(str(hw.get("cycle_count", "N/A")))}</div></div>
-    <div class="kpi"><div class="lbl">Impedance (Ra)</div><div class="val">{html.escape(str(hw.get("weighted_ra_mohm", "N/A")))} m&#937;</div></div>
-    <div class="kpi"><div class="lbl">Capacity (NCC)</div><div class="val">{html.escape(str(hw.get("nominal_charge_capacity_mah", "?")))} / {html.escape(str(hw.get("design_capacity_mah", "?")))} mAh</div></div>
-    <div class="kpi"><div class="lbl">Free Storage</div><div class="val">{html.escape(str(dev.get("free_gb", "N/A")))} / {html.escape(str(dev.get("storage_gb", "N/A")))} GB</div></div>
-    <div class="kpi"><div class="lbl">24h Wakes / Cell&le;2b</div><div class="val">{html.escape(str(sw.get("wakes_24h", "N/A")))} / {html.escape(str((sw.get("cellular") or {}).get("poor_signal_pct", 0)))}%</div></div>
+    <div class="kpi"><div class="lbl">OS Health</div><div class="val">{health_disp}</div></div>
+    <div class="kpi"><div class="lbl">Cycle Count</div><div class="val">{cycles_disp}</div></div>
+    <div class="kpi"><div class="lbl">Impedance (Ra)</div><div class="val">{ra_disp}</div></div>
+    <div class="kpi"><div class="lbl">Capacity (NCC)</div><div class="val">{cap_disp}</div></div>
+    <div class="kpi"><div class="lbl">Free Storage</div><div class="val">{storage_disp}</div></div>
+    <div class="kpi"><div class="lbl">24h Wakes / Cell&le;2b</div><div class="val">{wakes_disp} / {poor_sig_disp}</div></div>
   </div>
   <h2>Diagnostic Findings</h2>
   {findings_html}
